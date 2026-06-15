@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using PipelineAPI.Data;
+using PipelineAPI.Repositories;
+using PipelineAPI.Repositories.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +16,12 @@ builder.Services.AddSwaggerGen();
 // change here plus the connection string — entities and migrations are identical.
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+
+// Repository layer — scoped so each request gets its own instance sharing the
+// request's DbContext. No service or controller ever touches AppDbContext directly.
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IContactRepository, ContactRepository>();
+builder.Services.AddScoped<INoteRepository, NoteRepository>();
 
 var app = builder.Build();
 
