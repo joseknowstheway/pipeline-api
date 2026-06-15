@@ -267,3 +267,46 @@ unexpected throws, and why?"* — Answer: a generic 500 with no internal detail 
 the body, while the full exception is logged server-side. Mapped domain
 exceptions get specific codes (404/401/400); everything else is a deliberately
 opaque 500 so we never disclose internals to a caller.
+
+---
+
+## Chunk 7 — Unit Tests
+
+**What I built:** 16 xUnit tests over `ContactService` and `AuthService`, using
+Moq for the dependencies and FluentAssertions for readable assertions. They run
+in ~1 second with no database and no HTTP server.
+
+**Key concepts:**
+
+- **Why the repository pattern pays off here.** Because services depend on
+  interfaces, each test injects a `Mock<IContactRepository>` / `Mock<IUserRepository>`.
+  There is zero infrastructure — no SQLite file, no migrations, no fixtures. A
+  failing test points unambiguously at the service logic, never at the database.
+
+- **Why mock instead of the EF in-memory provider.** The in-memory provider
+  silently behaves differently from real SQL (some LINQ that translates fine to
+  SQL throws in-memory, and vice-versa). Mocking the interface tests *my* logic,
+  not EF's query translation — which is what unit tests should isolate.
+
+- **Arrange / Act / Assert** structure in every test, with `_sut` ("system under
+  test") naming so it's obvious which object is exercised vs. which are stand-ins.
+
+- **Verifying interaction, not just return value.** The most important assertion
+  is often the `Verify(... Times.Never)`: e.g. `CreateAsync` with a duplicate
+  email must throw *and* never call `AddAsync`/`SaveChangesAsync`. That proves the
+  guard short-circuits before any write. Asserting the throw alone wouldn't catch
+  a bug that throws *after* persisting.
+
+- **Both happy and failure paths.** Every method has a success test and a test for
+  each meaningful failure (not owned, missing, duplicate, invalid stage, wrong
+  password, unknown email). Failure behavior is behavior too.
+
+- **The password test asserts the security property directly:** the persisted
+  `User.PasswordHash` is *not* the raw password and is non-empty — proving bcrypt
+  ran. Login tests use a real bcrypt hash so `Verify` actually exercises.
+
+**Interview question to expect:** *"How do you test a service that talks to a
+database without a database?"* — Answer: the service depends on a repository
+*interface*, so the test injects a mock with `Setup`/`ReturnsAsync` for the reads
+and `Verify` for the writes. No DB, no HTTP — the whole suite runs in about a
+second, which is what keeps it run-on-every-save fast.
