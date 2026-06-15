@@ -310,3 +310,59 @@ database without a database?"* — Answer: the service depends on a repository
 *interface*, so the test injects a mock with `Setup`/`ReturnsAsync` for the reads
 and `Verify` for the writes. No DB, no HTTP — the whole suite runs in about a
 second, which is what keeps it run-on-every-save fast.
+
+---
+
+## Chunk 8 — Docker, Swagger, CI, and Polish
+
+**What I built:** a multi-stage `Dockerfile`, a `docker-compose.yml`, the Swagger
+"Authorize" button for JWTs, a GitHub Actions CI pipeline, startup auto-migration,
+and the README.
+
+**Key concepts:**
+
+- **Multi-stage Docker build.** The `build` stage uses the full SDK image to
+  compile and `dotnet publish`; the final stage copies only the published output
+  into the slim ASP.NET *runtime* image. The shipped image carries no compiler or
+  source — smaller and a smaller attack surface.
+
+- **Startup migration.** On boot the app runs `Database.Migrate()`, so a fresh
+  clone or a brand-new container comes up with a ready schema and zero manual
+  `dotnet ef` steps. That's what makes `docker-compose up` truly one-command.
+
+- **Config via environment variables.** `docker-compose.yml` injects `Jwt__Key`,
+  `ConnectionStrings__Default`, etc. as env vars (the `__` maps to nested config
+  keys). This is the production pattern — secrets come from the platform, never
+  from committed files.
+
+- **Swagger Authorize button.** The `AddSecurityDefinition`/`AddSecurityRequirement`
+  pair makes Swagger UI prompt for a JWT and attach it as a Bearer header on every
+  call — so the whole protected API is demoable from the browser in seconds.
+  (Swashbuckle is pinned to 6.x; the 10.x line moved to OpenAPI v2 with breaking
+  namespace changes.)
+
+- **CI on every push/PR.** GitHub Actions restores, builds in Release, and runs
+  the tests on `ubuntu-latest`. A red check on a PR blocks a broken merge; the
+  green badge in the README is a credibility signal to anyone browsing the repo.
+
+**Interview question to expect:** *"Why a multi-stage Dockerfile?"* — Answer: to
+keep the runtime image free of the SDK and source. You build with the SDK image,
+then copy just the publish output into the runtime-only image. Smaller image,
+faster pulls, less to attack.
+
+---
+
+## The 60-Second Pitch
+
+> "It's a contact-and-pipeline REST API in ASP.NET Core 8 — JWT auth, EF Core, a
+> three-layer architecture (controllers → services → repositories), and a unit
+> suite with xUnit and Moq. The service layer depends on repository *interfaces*,
+> so the tests mock them and run in a second with no database. Data is scoped to
+> the authenticated user off the JWT, and cross-user access returns a 404 rather
+> than a 403 so ids can't be enumerated. One `docker-compose up` brings it up with
+> Swagger and a ready database."
+
+**Lead design decision:** repository pattern → testable services with no DB.
+**Trade-off to volunteer:** enum stored as a string (readability over a few bytes).
+**Three-minute demo:** register → login → Authorize in Swagger → create contact →
+PATCH stage → add note → list with `?search=&stage=&page=`.

@@ -1,0 +1,17 @@
+services:
+  api:
+    build: .
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      # In a real deployment these are injected by the platform, never committed.
+      - Jwt__Key=dev-signing-key-must-be-at-least-32-chars
+      - Jwt__Issuer=pipeline-api
+      - Jwt__ExpiryMinutes=60
+      - ConnectionStrings__Default=Data Source=/data/pipeline.db
+    volumes:
+      - db-data:/data
+
+volumes:
+  db-data:
