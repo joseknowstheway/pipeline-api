@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -32,9 +33,14 @@ builder.Services.AddScoped<INoteRepository, NoteRepository>();
 // Application services.
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IContactService, ContactService>();
 
 // JWT settings via the options pattern, bound from the "Jwt" config section.
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
+
+// Keep the "sub" claim named "sub" instead of letting the handler remap it to
+// the long ClaimTypes.NameIdentifier URI. Lets controllers read sub directly.
+JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 
 // Authentication: validate the signature, issuer, and lifetime of every bearer
 // token. Audience validation is off — this API issues tokens only for itself.

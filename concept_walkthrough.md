@@ -133,3 +133,52 @@ duplicate email currently throw (surfacing as raw 500s) — Chunk 6 maps those t
 — Answer: not encrypted, only signed. The client can decode and read every claim;
 what it can't do is change a claim or forge a new token without the signing key.
 So put identifiers in it, never secrets.
+
+---
+
+## Chunk 4 — Contacts CRUD
+
+**What I built:** the six contact endpoints (list, get-one, create, update,
+change-stage, delete), all behind `[Authorize]`, all scoped to the caller. A
+`ContactService` holds the logic; the controller stays thin; DTOs define the
+wire shape.
+
+**Key concepts:**
+
+- **The owner id comes from the token, not the request.** `GetUserId()` reads
+  the `sub` claim off the validated JWT. The client never sends its own id, so it
+  can't ask for someone else's data by changing a field. Every service call takes
+  `ownerId` and every query filters on it — defense in depth, enforced at the
+  data layer.
+
+- **DTOs in, DTOs out — never the entity.** `CreateContactDto`/`UpdateContactDto`
+  control what a client may *send* (no `OwnerId`, no `Stage`, no `Id` — so a
+  client can't over-post and hijack ownership). `ContactResponseDto` controls
+  what goes *out* (no `OwnerId`, no internal fields). The entity stays internal.
+
+- **The controller stays thin.** Each action reads the user id, calls one service
+  method, and returns a status code. No business logic, no EF. That's what keeps
+  the service unit-testable without spinning up HTTP.
+
+- **Correct REST semantics.** `POST` returns `201 Created` with a `Location`
+  header via `CreatedAtAction`. `PUT`/`PATCH`/`DELETE` return `204 No Content`.
+  `PATCH .../stage` is a partial update of a single field, distinct from a full
+  `PUT` replacement.
+
+- **Route constraints.** `{id:int}` rejects non-numeric ids at routing time with
+  a 404 before the action ever runs — the action body never sees garbage input.
+
+- **PageSize is clamped** in `ContactsQueryParams` (max 50). A client can't ask
+  for a million rows in one page and exhaust the server.
+
+- **Same exception for "missing" and "not mine."** `GetByIdAsync` throws
+  `KeyNotFoundException` whether the contact doesn't exist or belongs to another
+  user — because the owner-scoped query returns null in both cases. The caller
+  can't tell the difference, which is the point (see Chunk 6: this becomes a 404,
+  never a 403, so IDs can't be enumerated).
+
+**Interview question to expect:** *"How do you stop user A from reading user B's
+contacts by guessing an id?"* — Answer: the id of the owner is taken from the
+signed token, and every repository query filters `WHERE OwnerId = @me`. A guessed
+id for someone else's contact simply returns no row, surfaced as a 404. There is
+no code path where the owner id comes from client input.
