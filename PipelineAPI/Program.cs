@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PipelineAPI.Data;
+using PipelineAPI.Middleware;
 using PipelineAPI.Options;
 using PipelineAPI.Repositories;
 using PipelineAPI.Repositories.Interfaces;
@@ -62,7 +63,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 
+// Centralized exception handling — every unhandled exception becomes a
+// consistent JSON body with the right status code (see GlobalExceptionHandler).
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+
+// Our handler is authoritative in every environment, so API consumers always
+// get the same JSON error shape. (We skip the HTML developer exception page —
+// the real exception is still captured in the logs.)
+app.UseExceptionHandler();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

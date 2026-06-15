@@ -223,3 +223,47 @@ one query for the whole set. It would bite when returning a contact with its
 notes: without `Include`, EF would lazily (or manually) fetch notes per contact.
 I used eager loading with `Include` so the contact-with-notes read is a single
 query.
+
+---
+
+## Chunk 6 — Global Error Handling and Validation
+
+**What I built:** a `GlobalExceptionHandler` (implementing `IExceptionHandler`)
+that turns every unhandled exception into one consistent JSON shape, registered
+via `AddExceptionHandler` + `UseExceptionHandler`. Plus the validation attributes
+on the DTOs that `[ApiController]` turns into automatic 400s.
+
+**Key concepts:**
+
+- **Exception-to-status mapping in one place.** The services throw *meaningful*
+  exceptions (`KeyNotFoundException`, `UnauthorizedAccessException`,
+  `ArgumentException`) and stay ignorant of HTTP. The handler is the single seam
+  that maps those to 404 / 401 / 400. Services don't return `IActionResult`; they
+  speak in domain terms, and the edge translates.
+
+- **A 500 never leaks internals.** Any *unmapped* exception becomes a generic
+  `"An unexpected error occurred."` with status 500. The real exception — message,
+  stack trace — goes to the logs, never the response body. Leaking internal error
+  detail is an information-disclosure vulnerability.
+
+- **The handler is authoritative in every environment.** I call
+  `app.UseExceptionHandler()` instead of relying on the HTML developer exception
+  page, so API consumers get the same JSON shape in dev and prod. Verified live:
+  a wrong password returns `{"status":401,...}` in Development, not a stack trace.
+
+- **Validation is declarative and automatic.** `[Required]`, `[EmailAddress]`,
+  `[StringLength]`, `[Phone]` on the DTOs are enforced by `[ApiController]` before
+  the action body runs. An invalid payload returns a 400 with a field-by-field
+  `errors` map — no manual `ModelState` checks anywhere.
+
+- **Two different 400 shapes, by design.** Model-validation failures use the
+  framework's RFC-9110 `ProblemDetails` (`errors` keyed by field). Business-rule
+  failures I raise myself (`ArgumentException`, e.g. an invalid stage) use my
+  handler's `{status,error,path}` shape. Both are 400; they come from different
+  layers.
+
+**Interview question to expect:** *"What does your API return when something
+unexpected throws, and why?"* — Answer: a generic 500 with no internal detail in
+the body, while the full exception is logged server-side. Mapped domain
+exceptions get specific codes (404/401/400); everything else is a deliberately
+opaque 500 so we never disclose internals to a caller.
