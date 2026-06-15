@@ -34,6 +34,7 @@ builder.Services.AddScoped<INoteRepository, NoteRepository>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IContactService, ContactService>();
+builder.Services.AddScoped<INoteService, NoteService>();
 
 // JWT settings via the options pattern, bound from the "Jwt" config section.
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));

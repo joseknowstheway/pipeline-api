@@ -182,3 +182,44 @@ contacts by guessing an id?"* — Answer: the id of the owner is taken from the
 signed token, and every repository query filters `WHERE OwnerId = @me`. A guessed
 id for someone else's contact simply returns no row, surfaced as a 404. There is
 no code path where the owner id comes from client input.
+
+---
+
+## Chunk 5 — Notes Endpoints
+
+**What I built:** notes nested under a contact —
+`GET/POST /api/contacts/{id}/notes` and `DELETE .../notes/{noteId}` — in a
+separate `NotesController`, with a `NoteService` that gates every operation on
+contact ownership.
+
+**Key concepts:**
+
+- **Ownership verified at the service layer, not just the route.** Every note
+  operation first calls `EnsureOwnedContactAsync(contactId, ownerId)`. The route
+  being `[Authorize]` only proves you're *some* logged-in user; it does not prove
+  the contact in the URL is *yours*. Knowing another user's contact id must not
+  let you read or attach notes to it — so the check lives in the service where the
+  business rule belongs.
+
+- **Nested resource routing.** Notes have no independent existence — a note is
+  always "a note *of a contact*." The URL `contacts/{id}/notes` models that
+  containment, and the controller's route template carries `contactId` into every
+  action.
+
+- **Deliberate N+1 avoidance.** Fetching a contact *with* its notes uses
+  `GetByIdWithNotesAsync`, which does `Include(c => c.Notes)` — one SQL query with
+  a join brings the contact and all its notes together. The naive alternative
+  (load the contact, then query notes; or worse, loop a list of contacts querying
+  notes each time) is the classic **N+1 problem**: 1 query for the list + N more,
+  one per row. `Include` collapses that to a single round trip.
+
+- **Cascade delete pays off here.** Deleting a contact removes its notes
+  automatically (configured in Chunk 1) — the notes endpoints never have to
+  clean up after a contact deletion.
+
+**Interview question to expect:** *"What's the N+1 problem and where could it have
+bitten you?"* — Answer: it's firing one query per row of a result set instead of
+one query for the whole set. It would bite when returning a contact with its
+notes: without `Include`, EF would lazily (or manually) fetch notes per contact.
+I used eager loading with `Include` so the contact-with-notes read is a single
+query.
