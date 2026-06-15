@@ -79,3 +79,57 @@ page 2 of a filtered, sorted contact list."* — Answer: two queries total — o
 `COUNT(*)` with the WHERE clause for the total, one `SELECT ... WHERE ... ORDER
 BY ... LIMIT 10 OFFSET 10`. Everything before the awaits is expression-tree
 composition; nothing hits the DB until the awaited call.
+
+---
+
+## Chunk 3 — JWT Authentication (Register / Login)
+
+**What I built:** `/api/auth/register` and `/api/auth/login`. Register hashes
+the password with bcrypt and persists the user; both endpoints return a signed
+JWT plus its expiry. A `TokenService` builds tokens; an `AuthService` holds the
+register/login logic; `JwtOptions` carries config via the options pattern.
+
+**Key concepts:**
+
+- **bcrypt for password storage.** Passwords are never stored or compared in
+  plaintext — `BCrypt.HashPassword` produces a salted, deliberately *slow* hash,
+  and `BCrypt.Verify` checks a candidate against it. Slowness is the point: it
+  makes brute-forcing a leaked hash table expensive. The salt is embedded in the
+  hash string, so identical passwords still produce different hashes.
+
+- **What a JWT actually is.** Three base64 parts: header, claims (`sub` = user
+  id, `email`, `jti`, `exp`), and an HMAC-SHA256 signature over the first two,
+  keyed by our secret. It is **signed, not encrypted** — anyone can read the
+  claims, but nobody can forge or tamper with them without the key. That's why
+  the `sub` claim is a user id, never a password.
+
+- **Stateless auth.** The server stores no session. Each request carries its own
+  proof of identity in the token; the API just validates the signature and
+  expiry. That's what makes the design horizontally scalable — any instance can
+  serve any request with no shared session store.
+
+- **The options pattern.** `JwtOptions` is bound from the `Jwt` config section
+  and injected as `IOptions<JwtOptions>`. Services get a typed object instead of
+  reaching into `IConfiguration` with magic-string keys.
+
+- **Token generation is separated from auth logic.** `TokenService` knows how to
+  mint a JWT; `AuthService` knows the rules of registering and logging in. Either
+  can change without touching the other, and `AuthService` is trivially testable
+  with a fake `ITokenService`.
+
+- **Account-enumeration defense.** Login throws the *same* "Invalid email or
+  password" whether the email is unknown or the password is wrong. Revealing
+  "no such email" would let an attacker discover which addresses have accounts.
+
+- **Middleware order.** `UseAuthentication()` (establish *who you are* from the
+  token) must run before `UseAuthorization()` (decide *what you may do*). Reversed,
+  every `[Authorize]` endpoint returns 401 because identity isn't set yet.
+
+**Verified live:** register → 200 + JWT; login → 200 + JWT; wrong password and
+duplicate email currently throw (surfacing as raw 500s) — Chunk 6 maps those to
+401/400 with clean bodies.
+
+**Interview question to expect:** *"Is a JWT encrypted? Can the client read it?"*
+— Answer: not encrypted, only signed. The client can decode and read every claim;
+what it can't do is change a claim or forge a new token without the signing key.
+So put identifiers in it, never secrets.
